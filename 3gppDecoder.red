@@ -236,6 +236,86 @@ https://gitee.com/konglinglong/3gppDecoder
                                   跑腿: KONGLONG
 }
 
+open-settings-dialog: func [] [
+    view/flags [
+        title "设置"
+        text "Wireshark 路径：" 100x25
+        ws-field: field 380x25
+        button "浏览..." 70x25 [
+            if sel-dir: request-dir [
+                ws-field/text: form sel-dir
+            ]
+        ]
+        return
+        text "Notepad++ 路径：" 100x25
+        npp-field: field 380x25
+        button "浏览..." 70x25 [
+            if sel-dir: request-dir [
+                npp-field/text: form sel-dir
+            ]
+        ]
+        return
+        text "网络与协议配置（JSON 格式）："
+        return
+        nat-area: area 560x200
+        return
+        button "保存" 80x25 [
+            either error? try [
+                new-nat: load-json nat-area/text
+            ][
+                alert "网络与协议配置的 JSON 格式有误，请检查！"
+            ][
+                config/wireshark-dir: copy ws-field/text
+                config/notepadpp-dir: copy npp-field/text
+                config/NAT: new-nat
+
+                write %3gppDecoder.cfg to-json/pretty config
+
+                ws-dir: copy config/wireshark-dir
+                replace/all ws-dir "^(5c)" "/"
+                replace/all ws-dir "//" "/"
+                if not equal? last ws-dir #"/" [
+                    ws-dir: append ws-dir "/"
+                ]
+
+                npp-dir: copy config/notepadpp-dir
+                replace/all npp-dir "^(5c)" "/"
+                replace/all npp-dir "//" "/"
+                if not equal? last npp-dir #"/" [
+                    npp-dir: append npp-dir "/"
+                ]
+
+                wireshark-app: rejoin[ws-dir "Wireshark.exe"]
+                text2pcap-app: rejoin[ws-dir "text2pcap.exe"]
+                tshark-app: rejoin[ws-dir "tshark.exe"]
+                notepad-app: rejoin[npp-dir "notepad++.exe"]
+
+                clear nats
+                foreach p config/NAT [
+                    foreach [k v] p [
+                        append nats to-string k
+                    ]
+                ]
+
+                nat-drop-down/data: nats
+                if not empty? nats [
+                    nat-drop-down/text: nats/1
+                    update-nat-proto nat-drop-down/text
+                    selected-proto: proto-drop-down/text
+                ]
+
+                unview
+            ]
+        ]
+        button "取消" 80x25 [unview]
+        do [
+            ws-field/text: copy config/wireshark-dir
+            npp-field/text: copy config/notepadpp-dir
+            nat-area/text: to-json/pretty config/NAT
+        ]
+    ] [modal popup]
+]
+
 main-window: layout [
     title "3GPP解码器"
     text "网络：" 40x25
@@ -290,12 +370,14 @@ main-window: layout [
 
 main-window/menu: [
     "文件" [ "退出" qt ]
+    "设置" [ "配置..." st ]
     "帮助" [ "关于" ab ]
     ]
 main-window/actors: make object! [
     on-menu: func [face [object!] event [event!]][ 
     switch event/picked [
         qt [quit]
+        st [open-settings-dialog]
         ab [
             view/flags [
                 title "关于"
